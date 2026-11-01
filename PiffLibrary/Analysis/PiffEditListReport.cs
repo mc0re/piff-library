@@ -18,6 +18,13 @@ namespace PiffLibrary
 
 
         /// <summary>
+        /// The non-MP4 format the file was recognised as, e.g. "an MPEG-1 program stream (.mpg)";
+        /// <see langword="null"/> for an MP4 or an unrecognised file.
+        /// </summary>
+        public string Format { get; }
+
+
+        /// <summary>
         /// Edit list of every track in file order; <see langword="null"/> when the file does not start like an MP4.
         /// </summary>
         public IReadOnlyList<PiffEditListInfo> Tracks { get; }
@@ -52,11 +59,13 @@ namespace PiffLibrary
         #region Init and clean-up
 
         public PiffEditListReport(
-            string header, IReadOnlyList<PiffEditListInfo> tracks, IReadOnlyList<string> messages, PiffEditListTolerance tolerance)
+            string header, IReadOnlyList<PiffEditListInfo> tracks, IReadOnlyList<string> messages, PiffEditListTolerance tolerance,
+            string format = null)
         {
             if (tolerance == null) throw new ArgumentNullException(nameof(tolerance));
 
             Header = header;
+            Format = format;
             Tracks = tracks;
             Messages = messages ?? Array.Empty<string>();
             Tolerance = tolerance;

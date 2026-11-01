@@ -19,6 +19,12 @@ namespace PiffLibrary
         /// </summary>
         private const int MaxQuotedMessages = 10;
 
+
+        /// <summary>
+        /// Number of leading bytes in <see cref="PiffEditListReport.Header"/>: an MP4 box size and type.
+        /// </summary>
+        private const int HeaderTextLength = 8;
+
         #endregion
 
 
@@ -69,13 +75,17 @@ namespace PiffLibrary
             if (stream == null) throw new ArgumentNullException(nameof(stream));
             if (tolerance == null) throw new ArgumentNullException(nameof(tolerance));
 
-            var header = new byte[8];
+            var header = new byte[PiffFileSignature.Length];
             var read = ReadAtLeast(stream, header);
             stream.Position = 0;
-            var headerText = ToPrintable(header, read);
-            var isMp4 = read == header.Length && mFirstBoxTypes.Contains(Encoding.ASCII.GetString(header, 4, 4));
+            var headerText = ToPrintable(header, Math.Min(read, HeaderTextLength));
+            var isMp4 = read >= HeaderTextLength && mFirstBoxTypes.Contains(Encoding.ASCII.GetString(header, 4, 4));
 
-            if (!isMp4) return new PiffEditListReport(headerText, null, Array.Empty<string>(), tolerance);
+            if (!isMp4)
+            {
+                return new PiffEditListReport(
+                    headerText, null, Array.Empty<string>(), tolerance, PiffFileSignature.Describe(header, read));
+            }
 
             var ctx = new PiffReadContext { SkipMediaData = true };
             PiffMovieBox[] moovs;
