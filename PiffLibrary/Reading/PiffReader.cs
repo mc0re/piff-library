@@ -20,11 +20,6 @@ namespace PiffLibrary
         /// </summary>
         private static readonly BoxStorage Boxes = new BoxStorage();
 
-        private static readonly byte[] LengthArray = new byte[sizeof(uint)];
-
-        private static readonly byte[] Length64Array = new byte[sizeof(ulong)];
-
-
         #endregion
 
 
@@ -187,8 +182,7 @@ namespace PiffLibrary
         private static PiffReadStatuses ReadBoxLength(
             BitReadStream input, PiffReadContext ctx, ulong startPosition, out ulong length)
         {
-            // In case it's 64-bit length, prepare a larger buffer
-            var bytesInLen = input.Read(LengthArray, 0, sizeof(uint));
+            var bytesInLen = input.Read(input.Scratch, 0, sizeof(uint));
 
             // End of file
             if (bytesInLen < sizeof(uint))
@@ -206,7 +200,7 @@ namespace PiffLibrary
                 }
             }
 
-            length = LengthArray.GetUInt32(0);
+            length = input.Scratch.GetUInt32(0);
 
             if (length == PiffBoxBase.AutoExtend)
             {
@@ -256,7 +250,7 @@ namespace PiffLibrary
         private static PiffReadStatuses ReadBoxLength64(
             BitReadStream input, PiffReadContext ctx, ulong startPosition, string boxId, out ulong length)
         {
-            var bytesInLen64 = input.Read(Length64Array, 0, sizeof(ulong));
+            var bytesInLen64 = input.Read(input.Scratch, 0, sizeof(ulong));
 
             if (bytesInLen64 < sizeof(ulong))
             {
@@ -265,7 +259,7 @@ namespace PiffLibrary
                 return PiffReadStatuses.EofPremature;
             }
 
-            length = Length64Array.GetUInt64();
+            length = input.Scratch.GetUInt64();
             return PiffReadStatuses.Continue;
         }
 

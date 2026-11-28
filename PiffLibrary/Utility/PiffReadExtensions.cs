@@ -11,25 +11,21 @@ using System.Text;
 namespace PiffLibrary
 {
     /// <summary>
-    /// The methods here are not thread-safe due to use of static buffers.
-    /// Switching to .NET Standard 2.1 or .NET 5+ would allow using Span<>
-    /// and stackalloc, eliminating this problem.
+    /// Reading values from a byte array or a stream.
+    /// The methods keep no state of their own: the stream methods use the buffer
+    /// of the stream they read (<see cref="BitReadStream.Scratch"/>),
+    /// so different streams can be read on different threads at the same time.
+    /// One stream (with its slices) is read by one thread at a time.
     /// </summary>
     internal static class PiffReadExtensions
     {
-        #region Static buffers
+        #region Constants
 
-        private static readonly byte[] mInt16Buffer = new byte[sizeof(ushort)];
+        private const int Int24Size = 3;
 
-        private static readonly byte[] mInt24Buffer = new byte[3];
+        private const int GuidSize = 16;
 
-        private static readonly byte[] mInt32Buffer = new byte[sizeof(uint)];
-
-        private static readonly byte[] mInt64Buffer = new byte[sizeof(ulong)];
-
-        private static readonly byte[] mGuidBuffer = new byte[16];
-
-        private static UnicodeEncoding mUtf16 = new UnicodeEncoding(true, true);
+        private static readonly UnicodeEncoding mUtf16 = new UnicodeEncoding(true, true);
 
         #endregion
 
@@ -130,14 +126,14 @@ namespace PiffLibrary
         /// </summary>
         internal static PiffReadStatuses ReadInt16(this BitReadStream bytes, out short result)
         {
-            var len = bytes.Read(mInt16Buffer, 0, mInt16Buffer.Length);
-            if (len < mInt16Buffer.Length)
+            var len = bytes.Read(bytes.Scratch, 0, sizeof(short));
+            if (len < sizeof(short))
             {
                 result = 0;
                 return len == 0 ? PiffReadStatuses.Eof : PiffReadStatuses.EofPremature;
             }
 
-            result = mInt16Buffer.GetInt16();
+            result = bytes.Scratch.GetInt16();
             return PiffReadStatuses.Continue;
         }
 
@@ -147,14 +143,14 @@ namespace PiffLibrary
         /// </summary>
         internal static PiffReadStatuses ReadUInt16(this BitReadStream bytes, out ushort result)
         {
-            var len = bytes.Read(mInt16Buffer, 0, mInt16Buffer.Length);
-            if (len < mInt16Buffer.Length)
+            var len = bytes.Read(bytes.Scratch, 0, sizeof(ushort));
+            if (len < sizeof(ushort))
             {
                 result = 0;
                 return len == 0 ? PiffReadStatuses.Eof : PiffReadStatuses.EofPremature;
             }
 
-            result = mInt16Buffer.GetUInt16();
+            result = bytes.Scratch.GetUInt16();
             return PiffReadStatuses.Continue;
         }
 
@@ -164,14 +160,14 @@ namespace PiffLibrary
         /// </summary>
         internal static PiffReadStatuses ReadInt24(this BitReadStream bytes, out int result)
         {
-            var len = bytes.Read(mInt24Buffer, 0, mInt24Buffer.Length);
-            if (len < mInt24Buffer.Length)
+            var len = bytes.Read(bytes.Scratch, 0, Int24Size);
+            if (len < Int24Size)
             {
                 result = 0;
                 return len == 0 ? PiffReadStatuses.Eof : PiffReadStatuses.EofPremature;
             }
 
-            result = mInt24Buffer.GetInt24();
+            result = bytes.Scratch.GetInt24();
             return PiffReadStatuses.Continue;
         }
 
@@ -181,14 +177,14 @@ namespace PiffLibrary
         /// </summary>
         internal static PiffReadStatuses ReadInt32(this BitReadStream bytes, out int result)
         {
-            var len = bytes.Read(mInt32Buffer, 0, mInt32Buffer.Length);
-            if (len < mInt32Buffer.Length)
+            var len = bytes.Read(bytes.Scratch, 0, sizeof(int));
+            if (len < sizeof(int))
             {
                 result = 0;
                 return len == 0 ? PiffReadStatuses.Eof : PiffReadStatuses.EofPremature;
             }
 
-            result = mInt32Buffer.GetInt32();
+            result = bytes.Scratch.GetInt32();
             return PiffReadStatuses.Continue;
         }
 
@@ -198,14 +194,14 @@ namespace PiffLibrary
         /// </summary>
         internal static PiffReadStatuses ReadUInt32(this BitReadStream bytes, out uint result)
         {
-            var len = bytes.Read(mInt32Buffer, 0, mInt32Buffer.Length);
-            if (len < mInt32Buffer.Length)
+            var len = bytes.Read(bytes.Scratch, 0, sizeof(uint));
+            if (len < sizeof(uint))
             {
                 result = 0;
                 return len == 0 ? PiffReadStatuses.Eof : PiffReadStatuses.EofPremature;
             }
 
-            result = mInt32Buffer.GetUInt32();
+            result = bytes.Scratch.GetUInt32();
             return PiffReadStatuses.Continue;
         }
 
@@ -215,14 +211,14 @@ namespace PiffLibrary
         /// </summary>
         internal static PiffReadStatuses ReadInt64(this BitReadStream bytes, out long result)
         {
-            var len = bytes.Read(mInt64Buffer, 0, mInt64Buffer.Length);
-            if (len < mInt64Buffer.Length)
+            var len = bytes.Read(bytes.Scratch, 0, sizeof(long));
+            if (len < sizeof(long))
             {
                 result = 0;
                 return len == 0 ? PiffReadStatuses.Eof : PiffReadStatuses.EofPremature;
             }
 
-            result = mInt64Buffer.GetInt64();
+            result = bytes.Scratch.GetInt64();
             return PiffReadStatuses.Continue;
         }
 
@@ -232,14 +228,14 @@ namespace PiffLibrary
         /// </summary>
         internal static PiffReadStatuses ReadUInt64(this BitReadStream bytes, out ulong result)
         {
-            var len = bytes.Read(mInt64Buffer, 0, mInt64Buffer.Length);
-            if (len < mInt64Buffer.Length)
+            var len = bytes.Read(bytes.Scratch, 0, sizeof(ulong));
+            if (len < sizeof(ulong))
             {
                 result = 0;
                 return len == 0 ? PiffReadStatuses.Eof : PiffReadStatuses.EofPremature;
             }
 
-            result = mInt64Buffer.GetUInt64();
+            result = bytes.Scratch.GetUInt64();
             return PiffReadStatuses.Continue;
         }
 
@@ -273,11 +269,12 @@ namespace PiffLibrary
         /// </summary>
         internal static PiffReadStatuses ReadGuid(this BitReadStream bytes, out Guid result)
         {
-            var len = bytes.Read(mGuidBuffer, 0, mGuidBuffer.Length);
-            if (len < mGuidBuffer.Length)
+            var buffer = bytes.Scratch;
+            var len = bytes.Read(buffer, 0, GuidSize);
+            if (len < GuidSize)
                 return len == 0 ? PiffReadStatuses.Eof : PiffReadStatuses.EofPremature;
 
-            var fromBe = (from i in PiffWriteExtensions.GuidByteOrder select mGuidBuffer[i]).ToArray();
+            var fromBe = (from i in PiffWriteExtensions.GuidByteOrder select buffer[i]).ToArray();
             result = new Guid(fromBe);
             return PiffReadStatuses.Continue;
         }

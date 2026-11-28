@@ -1,9 +1,11 @@
 ﻿using Microsoft.VisualStudio.TestTools.UnitTesting;
 using PiffLibrary.Boxes;
 using System;
+using System.Collections.Concurrent;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Threading;
 
 
 namespace PiffLibrary.Test
@@ -186,19 +188,79 @@ namespace PiffLibrary.Test
             Assert.AreEqual(0, piff.Boxes.OfType<PiffMovieBox>().Count());
         }
 
+
+        [TestMethod]
+        public void File_ParseOnManyThreads_SameAsOnOne()
+        {
+            const int threadCount = 16;
+            const int rounds = 200;
+
+            var files =
+                Enumerable.Range(1, 6)
+                .Select(i => CreateFile(16 * i, i % 2 == 0, (byte) i))
+                .Append(File.ReadAllBytes("Data/piff-result.bin"))
+                .Append(File.ReadAllBytes("Data/SuperSpeedway_720_230.ismv"))
+                .ToArray();
+            var expected = files.Select(ParseAndWrite).ToArray();
+            var failures = new ConcurrentQueue<string>();
+            using var start = new ManualResetEventSlim();
+
+            var threads =
+                Enumerable.Range(0, threadCount)
+                .Select(t => new Thread(() =>
+                {
+                    start.Wait();
+
+                    for (var round = 0; round < rounds && failures.IsEmpty; round++)
+                    {
+                        var index = (t + round) % files.Length;
+                        string actual;
+
+                        try
+                        {
+                            actual = ParseAndWrite(files[index]);
+                        }
+                        catch (Exception ex)
+                        {
+                            actual = ex.ToString();
+                        }
+
+                        if (actual != expected[index])
+                        {
+                            failures.Enqueue($"File {index}, thread {t}, round {round}: expected {Shorten(expected[index])}, got {Shorten(actual)}");
+                        }
+                    }
+                }))
+                .ToArray();
+
+            foreach (var thread in threads)
+            {
+                thread.Start();
+            }
+
+            start.Set();
+
+            foreach (var thread in threads)
+            {
+                thread.Join();
+            }
+
+            Assert.AreEqual(0, failures.Count, string.Join(Environment.NewLine, failures.Take(3)));
+        }
+
         #endregion
 
 
         #region Utility
 
         /// <summary>
-        /// A file with "ftyp", "free", "mdat" of the given size and "moov" with one track (ID 7) and an "edts",
-        /// holding an edit list unless <paramref name="withEditList"/> is cleared.
+        /// A file with "ftyp", "free", "mdat" of the given size and "moov" with one track (ID 7 unless given)
+        /// and an "edts", holding an edit list unless <paramref name="withEditList"/> is cleared.
         /// </summary>
-        private static byte[] CreateFile(int mediaDataSize, bool withEditList = true)
+        private static byte[] CreateFile(int mediaDataSize, bool withEditList = true, byte trackId = 7)
         {
             var tkhd = new byte[84];
-            tkhd[15] = 7;
+            tkhd[15] = trackId;
 
             var elst = new byte[] { 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0x0E, 0x10, 0, 0, 0x07, 0xD0, 0, 1, 0, 0 };
 
@@ -219,6 +281,28 @@ namespace PiffLibrary.Test
 
             return header.Concat(Encoding.ASCII.GetBytes(type)).Concat(body).ToArray();
         }
+
+
+        /// <summary>
+        /// Everything a parse gives, as text: the parser messages and the boxes written back out.
+        /// </summary>
+        private static string ParseAndWrite(byte[] file)
+        {
+            var readCtx = new PiffReadContext();
+            var piff = PiffFile.Parse(new MemoryStream(file, false), readCtx);
+            var writeCtx = new PiffWriteContext();
+            using var output = new MemoryStream();
+
+            foreach (var box in piff.Boxes)
+            {
+                PiffWriter.WriteBox(output, box, writeCtx);
+            }
+
+            return $"{piff.Boxes.Count} boxes; {string.Join("; ", readCtx.Messages)}; {Convert.ToBase64String(output.ToArray())}";
+        }
+
+
+        private static string Shorten(string text) => text.Length <= 300 ? text : text.Substring(0, 300) + "...";
 
         #endregion
     }

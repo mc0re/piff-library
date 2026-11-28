@@ -30,6 +30,12 @@ namespace PiffLibrary
 
 
         /// <summary>
+        /// Size of <see cref="Scratch"/>: the largest fixed-size value, a GUID.
+        /// </summary>
+        private const int ScratchSize = 16;
+
+
+        /// <summary>
         /// To extract the needed bits from a byte.
         /// Array index is the number of needed bits.
         /// </summary>
@@ -111,6 +117,14 @@ namespace PiffLibrary
         /// </summary>
         public bool IsEmpty => BytesLeft == 0 && mBitsLeft == 0;
 
+
+        /// <summary>
+        /// Buffer for reading a fixed-size value (an integer, a GUID); its content is valid until the next read.
+        /// Belongs to the stream being read and is shared with its slices,
+        /// so streams read on different threads do not disturb each other.
+        /// </summary>
+        public byte[] Scratch { get; }
+
         #endregion
 
 
@@ -144,6 +158,7 @@ namespace PiffLibrary
             mUnderlying = underlying;
             BytesLeft = (ulong) underlying.Length;
             mDisposeUnderlying = disposeUnderlying;
+            Scratch = new byte[ScratchSize];
         }
 
 
@@ -157,6 +172,7 @@ namespace PiffLibrary
             mLength = length;
             BytesLeft = length;
             mName = name;
+            Scratch = underlying.Scratch;
         }
 
 
